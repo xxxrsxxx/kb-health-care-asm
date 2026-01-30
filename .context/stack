@@ -1,0 +1,81 @@
+# Tech Stack & Architecture Plan
+
+## 1. Core Framework & Language
+- **Next.js (App Router)**: ver 16.x 사용. RSC(React Server Components)를 적극 활용.
+- **React**: ver 19.x 사용.
+- **TypeScript**: 안정적인 타입 시스템 구축.
+
+## 2. Styling & UI Strategy
+- **TailwindCSS**: 생산성 및 일관된 디자인 시스템 적용.
+  - **Color Tokens**: `assignment.md`의 파란색/회색(primary/disabled) 요구사항을 토큰화하여 관리.
+  - **Font**: `Pretendard` (via `next/font`).
+- **CVA (class-variance-authority)**: 컴포넌트의 다양한 변형(Variant)을 선언적으로 관리.
+- **UI Design Pattern**:
+  - **Compound Component Pattern**: `Modal` 등 복잡한 UI는 Context를 활용하여 `Root`, `Trigger`, `Content` 등으로 분리하여 유연성 확보.
+  - **Polymorphic Components**:
+    - **Slot Pattern**: `@radix-ui/react-slot`을 활용하여 자식 컴포넌트에 Props를 전달하고 태그를 병합 (`asChild`).
+    - **As Prop**: `Text` 컴포넌트 등에서 `as` prop을 통해 시맨틱 태그(h1, p, span 등)를 동적으로 결정.
+  - **React 19 Ref Pattern**: `forwardRef` 대신 컴포넌트 Props로 직접 `ref`를 전달받아 처리.
+  - **Headless UI Approach**: 스타일과 로직의 분리 (필요 시 Radix UI 등의 Primitives 활용 고려).
+  - **Web Accessibility (WCAG)**: 시맨틱 태그 사용 및 ARIA 속성 적용으로 웹 접근성 준수.
+- **Utility**: `clsx`, `tailwind-merge`.
+
+## 3. Architecture
+- **FSD (Feature-Sliced Design)**: 확장성과 유지보수성을 고려한 계층형 아키텍처.
+  - Layers: `app` -> `widgets` -> `features` -> `entities` -> `shared`.
+- **Container/View Pattern**:
+  - **Container**: 비즈니스 로직, 데이터 페칭(`useSuspenseQuery`), 핸들러 정의. UI 렌더링 없음.
+  - **View**: 순수 UI(`Stateless`), Props로 데이터와 핸들러를 전달받음. 로직 없음.
+
+
+## 4. Business Logic Strategy
+- **Separation of Concerns**: UI 컴포넌트는 뷰만 담당하고, 로직은 Custom Hooks로 분리.
+- **Pure Functions**: 도메인 로직은 테스트 용이성을 위해 가능한 순수 함수로 작성 (in `shared/lib` or `entities`).
+- **Service/API Layer**: `features` 또는 `entities` 내부의 `api` 디렉토리에서 데이터 fetch/mutation 로직 관리 (Repository Pattern 유사).
+
+## 5. State Management
+- **Server State**: `TanStack Query v5`.
+  - **Suspense Pattern**: `useQuery` 대신 **`useSuspenseQuery`, `useSuspenseInfiniteQuery`** 사용을 원칙으로 함 (Declarative Loading).
+  - 로딩 상태는 상위 `Suspense` 경계에서 처리하고, 컴포넌트 내부의 `isLoading` 분기 제거.
+- **Client State**: `Zustand` (전역 UI 상태), `Context API` (컴포넌트 트리 내 상태 공유).
+- **Form**: `React Hook Form` (렌더링 최적화) + `Zod` (유효성 검증).
+
+## 6. Mocking Strategy
+- **MSW (Mock Service Worker)**: 클라이언트 사이드 API 모킹, 실제 API 명세 기반 시뮬레이션.
+
+## 7. Optimization & UX
+- **Webview Environment**: 인앱 브라우저 환경을 고려한 뷰포트 및 터치 제스처 최적화.
+- **Rendering Performance**: Reflow/Repaint 최소화를 위한 CSS 최적화 및 `will-change` 속성 활용.
+- **Virtual Scrolling**: `react-window` 등 가상 스크롤링 라이브러리 활용.
+- **Micro-interactions**: 사용자 경험 증대를 위한 미세 인터랙션 구현.
+
+## 8. Monitoring & Logging
+- **Logging**: 클라이언트 에러 및 사용자 행동 데이터 수집 로깅 (설계 반영).
+
+## 9. Development Tools
+- **Package Manager**: `pnpm`.
+- **Lint/Format**: ESLint, Prettier.
+
+## 10. Optimization & Rendering Strategy
+- **React Server Components (RSC)**: 서버 컴포넌트를 기본으로 사용하여 클라이언트 번들 사이즈(JS)를 최소화하고 초기 로딩 속도(FCP)를 개선.
+- **Streaming with Suspense**: 데이터 로딩이 오래 걸리는 구간(예: 대시보드 지표)은 `Suspense`로 감싸 스켈레톤 UI를 즉시 노출하고 TTFB(Time to First Byte)를 단축.
+- **Dynamic vs Static**:
+  - 기본적으로 **정적 렌더링(Static Rendering)**을 지향하여 CDN 캐시 활용.
+  - 사용자별 데이터(예: 마이페이지)나 실시간 성 데이터는 **동적 렌더링(Dynamic Rendering)** 적용 (`force-dynamic` 또는 데이터 페칭 옵션 활용).
+
+## 11. Error Handling Strategy
+- **Client-Side (Route Segments)**: 각 라우트별 `error.tsx`를 두어 에러 발생 시 전체 앱이 아닌 해당 세그먼트만 우아하게 처리(Graceful Degradation).
+- **Global Error**: 최상위 `layout.tsx`에서 발생하는 치명적 오류는 `global-error.tsx`로 포착.
+- **API Error Handling**: `assignment.md` 규격에 맞춰 에러 응답 처리.
+  - **400 Bad Request**: 모달 등으로 명확한 에러 메시지(`errorMessage`) 전달.
+  - **401 Unauthorized**: 로그인 페이지 리다이렉션 처리.
+
+## 12. Authentication & Security Strategy
+- **Token Management**:
+  - **Access Token**: 1시간 만료설정. `Authorization` 헤더를 통해 API 요청 시 전달.
+  - **Refresh Token**: 7일 만료설정. HttpOnly 쿠키(또는 Secure 쿠키) 권장하나, 현재 클라이언트 쿠키로 관리 중.
+  - **Token Rotation**: 401 발생 시 `Axios Interceptor`에서 자동으로 토큰 재발급(Refresh) 수행.
+  - **Concurrency Control**: 다수의 401 에러 동시 발생 시, 최초 1회만 Refresh 요청을 보내고 나머지는 큐(Queueing)에서 대기 후 재시도하여 Race Condition 방지.
+- **Auth Guard Pattern**:
+  - `useSuspenseQuery` 등 즉시 실행되는 쿼리 사용 시, 컴포넌트 레벨에서 **사전에 인증 상태(`isAuthenticated()`)를 체크**하여 토큰 없이 요청이 나가는 것을 방지.
+  - 패턴: `Parent(Guard) -> Child(Query)` 구조로 분리하여 안전하게 실행.
