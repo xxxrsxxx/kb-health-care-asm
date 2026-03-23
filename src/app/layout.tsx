@@ -15,7 +15,7 @@ const pretendard = localFont({
 
 export const metadata: Metadata = {
   title: 'KB - Task Dashboard',
-  description: 'KB - Task Management Dashboard',
+  description: 'KB - Task Management Dashboard.',
 };
 
 export default function RootLayout({
